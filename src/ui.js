@@ -150,6 +150,7 @@ export class UI {
     $('hud').classList.toggle('hidden', !playing);
     $('btn-end').classList.toggle('hidden', mode !== 'run');
     $('btn-pause').classList.toggle('hidden', mode !== 'run');
+    $('btn-prefs').classList.toggle('hidden', mode !== 'menu' && mode !== 'results');
     $('hint').classList.toggle('hidden', mode !== 'ready');
     if (mode !== 'menu') this.show(null);
   }
