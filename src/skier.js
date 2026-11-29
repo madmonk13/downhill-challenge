@@ -2,6 +2,7 @@
 // The model faces +Z with +Y up; its origin sits where the skis touch the snow.
 
 import * as THREE from 'three';
+import { mergeParts } from './merge.js';
 
 function sphere(r, material, ws = 8, hs = 6) {
   return new THREE.Mesh(new THREE.SphereGeometry(r, ws, hs), material);
@@ -149,6 +150,12 @@ export function buildSkier() {
   group.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
+
+  // fewer draw calls: join parts that share a material (the scarf tail swings, so it stays apart)
+  const joined = []; // the model lives as long as the game, so its joined geometry is never disposed
+  mergeParts(penguin, joined, { skip: [scarfTail] });
+  for (const ski of skis) mergeParts(ski, joined);
+  for (const f of flippers) mergeParts(f.userData.pole, joined);
 
   let time = 0;
   let tuck = 0; // 0 standing .. 1 full tuck

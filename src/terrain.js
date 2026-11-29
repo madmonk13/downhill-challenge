@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { mulberry32, hash1, hash2 } from './rng.js';
+import { mergeParts } from './merge.js';
 import { buildIgloo, IGLOO_DOME_R, IGLOO_TUNNEL, IGLOO_HEIGHT } from './igloo.js';
 
 export const CHUNK_LEN = 100;
@@ -185,7 +186,6 @@ function buildSnowman(r) {
     arm.position.set(side * 0.48, 1.6, 0);
     arm.rotation.z = -side * (0.9 + r() * 0.5);
     arm.rotation.x = (r() - 0.5) * 0.4;
-    arm.castShadow = true;
     g.add(arm);
   }
   g.rotation.y = (r() - 0.5) * 0.5;
@@ -278,7 +278,7 @@ function buildBear(scale) {
     const m = new THREE.Mesh(bearBallGeo, mat);
     m.scale.set(sx, sy, sz);
     m.position.set(x, y, z);
-    m.castShadow = true;
+    m.castShadow = sx * sy * sz > 0.02; // the big lumps cast; tail, paws, snout, eyes and ears don't
     parent.add(m);
     return m;
   };
@@ -1131,6 +1131,8 @@ export class Terrain {
   buildChunk(ci) {
     const z0 = ci * CHUNK_LEN;
     const group = new THREE.Group();
+    const fixed = new THREE.Group(); // pieces that never move or change, joined into one mesh per material below
+    group.add(fixed);
     const disposables = [];
     const rand = mulberry32((this.seed ^ Math.imul(ci + 7, 0x85ebca6b)) >>> 0);
     const chasm = this.chasmFor(ci);
@@ -1180,7 +1182,7 @@ export class Terrain {
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, snowMat);
     ground.receiveShadow = true;
-    group.add(ground);
+    fixed.add(ground);
     disposables.push(geo);
 
     // ice patches: smooth ovals laid on the snow, glossy with a frosty rim
@@ -1188,7 +1190,7 @@ export class Terrain {
       const geo = this.iceGeometry(p, rand);
       const ice = new THREE.Mesh(geo, iceMat);
       ice.receiveShadow = true;
-      group.add(ice);
+      fixed.add(ice);
       disposables.push(geo);
     }
 
@@ -1204,7 +1206,7 @@ export class Terrain {
       }
       const pad = new THREE.Mesh(pg, padMat);
       pad.receiveShadow = true;
-      group.add(pad);
+      fixed.add(pad);
       disposables.push(pg);
     }
 
@@ -1212,6 +1214,7 @@ export class Terrain {
     for (const sm of this.snowmenFor(ci)) {
       if (sm.broken) continue;
       sm.mesh = buildSnowman(rand);
+      mergeParts(sm.mesh, disposables, { recolor: true });
       sm.mesh.position.set(sm.x, this.meshHeight(sm.x, sm.z) - 0.08, sm.z);
       group.add(sm.mesh);
     }
@@ -1221,11 +1224,14 @@ export class Terrain {
     for (const o of this.obstaclesFor(ci)) {
       if (o.type === 'bear') {
         o.mesh = buildBear(o.scale);
+        mergeParts(o.mesh, disposables, { recolor: true });
+        mergeParts(o.mesh.userData.head, disposables, { recolor: true });
         this.standOnPaws(o);
         group.add(o.mesh);
         continue;
       }
       o.mesh = o.type === 'tree' ? buildLaneTree(o.scale) : buildIgloo(o.scale);
+      mergeParts(o.mesh, disposables, { recolor: true });
       let floor = this.meshHeight(o.x, o.z);
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
@@ -1241,6 +1247,7 @@ export class Terrain {
     for (const p of this.penguinsFor(ci)) {
       if (p.down) continue;
       p.mesh = buildPenguin(p.scale);
+      mergeParts(p.mesh.userData.body, disposables, { skip: p.mesh.userData.feet, recolor: true }); // the feet are planted one by one
       p.mesh.rotation.y = p.rot;
       this.plantPenguin(p);
       group.add(p.mesh);
@@ -1258,6 +1265,8 @@ export class Terrain {
     for (const b of this.birdsFor(ci)) {
       if (b.down) continue;
       b.mesh = buildBird();
+      mergeParts(b.mesh, disposables, { recolor: true });
+      for (const wing of b.mesh.userData.wings) mergeParts(wing, disposables, { recolor: true });
       b.mesh.rotation.y = b.dir * Math.PI / 2;
       b.mesh.position.set(this.birdX(b), b.y, b.z);
       group.add(b.mesh);
@@ -1341,7 +1350,7 @@ export class Terrain {
       const geo = rg;
       const ramp = new THREE.Mesh(geo, rampMat);
       ramp.receiveShadow = true;
-      group.add(ramp);
+      fixed.add(ramp);
       disposables.push(geo);
       // lip markers just outside the ramp mesh, planted in the rendered snow (the coarse
       // ramp mesh doesn't follow height() exactly at its edges, so poles on it could float)
@@ -1350,12 +1359,13 @@ export class Terrain {
         const z = r.chasm ? r.lip - 0.6 : r.lip;
         const pole = new THREE.Mesh(gateGeo, gateMat);
         pole.position.set(x, this.meshHeight(x, z) - 0.08, z);
-        group.add(pole);
+        fixed.add(pole);
       }
     }
 
     if (chasm) this.chasmMarkers(chasm, group, disposables);
 
+    mergeParts(fixed, disposables);
     this.scene.add(group);
     return { ci, group, disposables };
   }

@@ -27,7 +27,6 @@ const CRASH_TEXT = {
 // ---------- renderer & scene ----------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -39,7 +38,7 @@ const hemi = new THREE.HemisphereLight(0xe2f2ff, 0xb4c6da, 1.7);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.0);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 220 });
 sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
@@ -550,8 +549,40 @@ function updateCamera(dt, snap = false) {
 }
 
 // ---------- loop ----------
+// Resolution: at most 1.5 canvas pixels per CSS pixel. That's plenty for flat-shaded low-poly art
+// and far fewer pixels than a phone's native 3x. If a run keeps dropping frames, watchFrameRate()
+// trims it further (down to 75%, but never below one pixel per CSS pixel) for the rest of the visit.
+const MAX_PIXEL_RATIO = 1.5;
+const MIN_RES_SCALE = 0.75;
+const SLOW_FRAME_MS = 20; // a typical frame slower than this (under 50 fps) over two 3 s stretches in a row trims the resolution
+let resScale = 1;
+const frameWatch = { times: [], total: 0, slow: 0 };
+function pixelRatio() {
+  const dpr = window.devicePixelRatio || 1;
+  return Math.max(Math.min(1, dpr), Math.min(MAX_PIXEL_RATIO, dpr) * resScale);
+}
+// ms: time since the last frame. Uses the median of each stretch, so one-off stalls (building the
+// next stretch of course, compiling a shader) don't count as slowness.
+function watchFrameRate(ms) {
+  if (ms > 250 || resScale <= MIN_RES_SCALE || run.time < 2) return;
+  frameWatch.times.push(ms);
+  frameWatch.total += ms;
+  if (frameWatch.total < 3000) return;
+  const typical = frameWatch.times.sort((a, b) => a - b)[frameWatch.times.length >> 1];
+  frameWatch.times.length = 0;
+  frameWatch.total = 0;
+  frameWatch.slow = typical > SLOW_FRAME_MS ? frameWatch.slow + 1 : 0;
+  if (frameWatch.slow < 2) return;
+  frameWatch.slow = 0;
+  resScale = Math.max(MIN_RES_SCALE, resScale - 0.125);
+  resize();
+}
+
+let redrawPaused = true; // while paused the picture doesn't change, so it's drawn once, and again after a resize
 function resize() {
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  redrawPaused = true;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -563,11 +594,13 @@ const IDLE_FRAME_MS = 30; // the menu and results only need ~30fps behind the ov
 function frame(now) {
   requestAnimationFrame(frame);
   if ((paused || (mode === 'menu' || mode === 'results')) && now - last < IDLE_FRAME_MS) return;
+  if (mode === 'run' && !paused && !document.hidden) watchFrameRate(now - last);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (paused) {
     sfx.update({ running: false, speed: 0, contact: false, onIce: false, airborne: false, boosting: false });
-    renderer.render(scene, camera);
+    if (redrawPaused) renderer.render(scene, camera);
+    redrawPaused = false;
     return;
   }
   time += dt;
@@ -593,4 +626,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__downhill = { input, body, get mode() { return mode; }, get terrain() { return terrain; }, get save() { return save; }, get run() { return run; }, sfx, env };
+window.__downhill = { renderer, get resScale() { return resScale; }, input, body, get mode() { return mode; }, get terrain() { return terrain; }, get save() { return save; }, get run() { return run; }, sfx, env };

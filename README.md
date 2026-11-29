@@ -35,6 +35,7 @@ If you add a file under `src/`, add it to `SHELL` in `sw.js`, and bump `CACHE` o
 | --- | --- |
 | `src/main.js` | Renderer, game states (menu → ready → run → crash → results), countdown, camera, scoring |
 | `src/terrain.js` | Endless procedural slope, chasms and their kickers, ice, pads, hazards, chunked meshes |
+| `src/merge.js` | Joins a model's fixed parts into fewer meshes, so there are fewer draw calls |
 | `src/physics.js` | Skier physics: gravity, friction, drag, tuck, carving, crashes |
 | `src/tricks.js` | Trick state: durations, points, combo multiplier, finishing before touchdown |
 | `src/skier.js` | Penguin skier model and its animation (lean, tuck, air, wipeout) |
@@ -62,3 +63,4 @@ If you add a file under `src/`, add it to `SHELL` in `sw.js`, and bump `CACHE` o
 - **Chasm shape:** `chasmDepth()` in `src/terrain.js` (floor depth, ledge height and the ragged ends).
 - **Scoring:** `CHASM_POINTS` and the airtime bonus in `onLanding()` in `src/main.js`.
 - **Day/night and weather:** `src/environment.js`.
+- **Graphics:** `MAX_PIXEL_RATIO` (resolution cap), `MIN_RES_SCALE` and `SLOW_FRAME_MS` (when and how far the resolution is trimmed on a slow device) in `src/main.js`. New models built from many parts should go through `mergeParts()` in `src/merge.js`.
