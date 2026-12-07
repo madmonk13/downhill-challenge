@@ -592,6 +592,7 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+let loader = document.getElementById('loader');
 let last = performance.now();
 const IDLE_FRAME_MS = 30; // the menu and results only need ~30fps behind the overlay
 function frame(now) {
@@ -622,6 +623,10 @@ function frame(now) {
   updateSkierVisual(dt);
   updateCamera(dt);
   renderer.render(scene, camera);
+  if (loader) {
+    loader.classList.add('done'); // the first frame is up: fade the load screen out
+    loader = null;
+  }
 }
 
 newCourse();

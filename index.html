@@ -27,6 +27,21 @@
   </script>
 </head>
 <body>
+  <!-- Load screen: shown until main.js draws its first frame -->
+  <div id="loader" role="status" aria-label="Loading">
+    <img class="loader-icon" src="icons/icon-192.png" alt="">
+    <div class="loader-title">Just <span>Ski</span></div>
+    <div class="loader-bar"><div></div></div>
+    <div id="loader-tip" class="loader-tip"></div>
+    <div id="loader-slow" class="loader-slow">Still loading… check your connection.</div>
+  </div>
+  <script>
+    (() => {
+      const tips = ["Turning hard scrubs off speed.", "Finish a flip before you land, or you'll wipe out.", "Chain tricks in one jump for 2x, 3x and more.", "Giant snowballs can be jumped clean over.", "Booster pads give you a burst of speed.", "Steering too twitchy? Change the sensitivity in Settings."];
+      document.getElementById('loader-tip').textContent = 'Tip: ' + tips[Math.floor(Math.random() * tips.length)];
+      setTimeout(() => document.getElementById('loader').classList.add('slow'), 12000);
+    })();
+  </script>
   <canvas id="game"></canvas>
 
   <!-- In-run HUD -->
